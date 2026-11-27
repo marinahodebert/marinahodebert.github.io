@@ -101,6 +101,10 @@ footer a{color:var(--blue)}
    Un groupe = { groupe, emoji, couleur, liens: [ { nom, desc, url } ] }.
    Couleurs possibles : blue, yellow, green, coral, lilac. */
 const LIENS = [
+  { groupe: "EDHEC", emoji: "🎓", couleur: "blue", liens: [
+    { nom: "Campus EDHEC Online", desc: "Mon campus en ligne", url: "https://campus.online.edhec.edu/fr" },
+    { nom: "Slack", desc: "Mes espaces de discussion", url: "https://app.slack.com/" },
+  ]},
   { groupe: "Arturo Ui", emoji: "🎭", couleur: "coral", liens: [
     { nom: "Outil de répétition", desc: "Prologue, Butcher, Giri et notes", url: "https://claude.ai/artifact/2XBbLBPC363D9HiFDK2mnF" },
     { nom: "Intentions de jeu", desc: "Scène par scène", url: "https://claude.ai/artifact/SX55ZB8LTnfaWQHCPp6KKF" },
@@ -190,3 +194,4 @@ render("");
 </script>
 </body>
 </html>
+
