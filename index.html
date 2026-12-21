@@ -116,6 +116,16 @@ dialog [hidden]{display:none!important}
 .app-actions a:first-child{background:var(--blue);border-color:var(--blue);color:var(--paper)}
 .catalogue-note{font-size:.86rem;color:var(--muted);margin:16px 0}
 
+
+.maintenance-panel{border-top:1px dashed var(--rule);margin-top:14px;padding-top:10px}
+.maintenance-panel summary{cursor:pointer;font-weight:700;color:var(--blue)}
+.maintenance-panel h4{font-size:.85rem;margin:11px 0 3px;color:var(--ink)}
+.maintenance-panel p{white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+.maintenance-edit{padding:10px 12px;border:1px dashed var(--rule);border-radius:8px;margin:12px 0}
+.maintenance-edit summary{cursor:pointer;font-weight:700;color:var(--blue);margin-bottom:8px}
+dialog textarea{width:100%;margin-top:4px;padding:8px;background:var(--paper);color:var(--ink);border:1px solid var(--muted);border-radius:6px;font:inherit;resize:vertical;min-height:75px}
+dialog textarea:focus{outline:2px solid var(--blue);outline-offset:1px}
+.app-actions button{font:600 .9rem var(--f-ui);padding:7px 10px}
 </style>
 </head>
 <body>
@@ -299,7 +309,8 @@ function validate(gs) {
   for(const g of gs){
     if(!g || typeof g.groupe!=="string" || !g.groupe.trim() || typeof g.emoji!=="string" || !Object.hasOwn(colors,g.couleur) || !Array.isArray(g.liens) || g.liens.length>200) throw Error("Une catégorie est incomplète.");
     for(const l of g.liens){
-      if(g.cataloguePrive===true && ["domaine","hebergement","origine","acces","source"].some(k=>l?.[k]!==undefined&&typeof l[k]!=="string"))throw Error("Informations de catalogue invalides.");
+      if(g.cataloguePrive===true && ["domaine","hebergement","origine","acces","source","majContenu","majFonctions","majPublication","fichierSource"].some(k=>l?.[k]!==undefined&&typeof l[k]!=="string"))throw Error("Informations de catalogue invalides.");
+      if(l?.fichierSource && !safeUrl(l.fichierSource))throw Error("Vérifie le lien du fichier source.");
       if(l?.source && !safeUrl(l.source))throw Error("Vérifie le lien source ou la conversation.");
       if(!l || typeof l.nom!=="string" || !l.nom.trim() || typeof l.desc!=="string" || !safeUrl(l.url) || (l.icone!==undefined && typeof l.icone!=="string")) throw Error("Vérifie le nom et l’adresse de chaque raccourci (https://…).");
     }
@@ -315,7 +326,7 @@ function btn(label,action,title=label,css=""){
   b.setAttribute("aria-label",title); b.addEventListener("click",action); return b;
 }
 function input(label,value,onEdit,small=false){
-  const i=el("input",{value:value??"",maxLength:label==="Adresse URL"||label.includes("conversation")?2048:200});
+  const i=el("input",{value:value??"",maxLength:label==="Adresse URL"||label.includes("conversation")||label.includes("fichier source")?2048:200});
   i.addEventListener("input",()=>onEdit(i.value)); return el("label",{className:small?"small":""},[label,i]);
 }
 function swap(items,i,d){ const j=i+d; if(j<0||j>=items.length)return; [items[i],items[j]]=[items[j],items[i]]; draw(); }
@@ -422,15 +433,68 @@ const presets = {
   "Plan des combles": ["Maison","Claude","Claude"],
   "Bibliothèque Marina": ["Lecture","Claude","Claude"]
 };
+const githubRoot="https://github.com/marinahodebert/marinahodebert.github.io/blob/main/";
+function githubMaintenance(file,content){
+  return {
+    majContenu:content,
+    majFonctions:"Demander à ChatGPT ou Claude de modifier le fichier "+file+" en conservant les fonctionnalités actuelles.",
+    majPublication:"Dans GitHub Desktop : Fetch/Pull origin, remplacer le fichier dans le dossier du dépôt, Commit to main, puis Push origin. Attendre le déploiement GitHub Pages et actualiser la page.",
+    fichierSource:githubRoot+file
+  };
+}
+const maintenanceDefaults={
+  "Cockpit perso":{
+    majContenu:"Dans ChatGPT, demande de synchroniser l’agenda, de mettre à jour le suivi EDHEC ou d’agir sur les données du cockpit via les fonctions disponibles. Pour les autres données, vérifier les possibilités de modification dans le cockpit.",
+    majFonctions:"Ouvrir le projet Le cockpit de Marina dans ChatGPT et demander la modification (nouveau module, présentation, fonctionnalités). Préciser qu’il faut conserver ses données et ses accès privés.",
+    majPublication:"Utiliser le flux de mise à jour du site ChatGPT existant, sans créer un autre site ni le rendre public. Vérifier la version disponible après la modification.",
+    fichierSource:""
+  },
+  "Recettes à tester":githubMaintenance("recettes.html","La liste de recettes est inscrite dans le fichier recettes.html. Pour ajouter une recette, donner à ChatGPT ou Claude son nom, son lien, sa catégorie et la source, puis demander le fichier mis à jour. La case recette testée est enregistrée localement dans le navigateur, pas dans Supabase."),
+  "Carnet de raccourcis":{
+    majContenu:"Mes raccourcis → Personnaliser, ou Mes applications → Ajouter une application / Modifier le catalogue. Enregistrer et synchroniser : aucun commit requis.",
+    majFonctions:"Demander à ChatGPT de modifier le fichier index.html en conservant les données personnelles Supabase.",
+    majPublication:"Dans GitHub Desktop : Fetch/Pull origin, remplacer index.html, Commit to main, puis Push origin. Attendre le déploiement et actualiser.",
+    fichierSource:githubRoot+"index.html"
+  },
+  "Raccourcis LME":githubMaintenance("lme.html","Demander à ChatGPT ou Claude de vérifier et mettre à jour les raccourcis de la page lme.html."),
+  "Portfolio pro":{
+    majContenu:"Modifier les textes, CV ou expériences dans le dépôt Pro, après avoir récupéré sa dernière version.",
+    majFonctions:"Demander à ChatGPT ou Claude de modifier le projet Pro existant.",
+    majPublication:"Dans GitHub Desktop, sélectionner le dépôt Pro, récupérer les modifications, Commit et Push. Vérifier le site après déploiement.",
+    fichierSource:"https://github.com/marinahodebert/Pro"
+  }
+};
+const claudeMaintenance={
+  majContenu:"Ouvrir l’outil et utiliser ses fonctions de modification si elles existent. Sinon, retrouver son projet ou sa conversation dans Claude et demander la mise à jour.",
+  majFonctions:"Demander à Claude de modifier l’artefact ou le projet d’origine, sans perdre les données déjà saisies.",
+  majPublication:"Vérifier la nouvelle version et le lien de l’artefact ; si l’adresse change, actualiser la fiche dans ce catalogue.",
+  fichierSource:""
+};
+function applyMaintenance(l){
+  const known=Object.hasOwn(maintenanceDefaults,l.nom)?maintenanceDefaults[l.nom]:(l.hebergement==="Claude"?claudeMaintenance:{});
+  for(const key of ["majContenu","majFonctions","majPublication","fichierSource"]){
+    if(l[key]===undefined)l[key]=known[key]||"";
+  }
+}
+function enrichCatalogue(group){
+  for(const l of group.liens)applyMaintenance(l);
+  if(!group.maintenanceVersion){
+    if(!group.liens.some(l=>l.nom==="Carnet de raccourcis"||l.url==="https://marinahodebert.github.io/")){
+      const self={nom:"Carnet de raccourcis",desc:"Mon portail et catalogue personnel",url:"https://marinahodebert.github.io/",domaine:"Organisation",hebergement:"GitHub + Supabase",origine:"ChatGPT et Claude",source:"",acces:"À vérifier"};
+      applyMaintenance(self);group.liens.push(self);
+    }
+    group.maintenanceVersion=1;
+  }
+}
 function ensureCatalogue(gs){
-  const existing=catalogGroup(gs);if(existing){gs.splice(gs.indexOf(existing),1);gs.push(existing);return;}
+  const existing=catalogGroup(gs);if(existing){enrichCatalogue(existing);gs.splice(gs.indexOf(existing),1);gs.push(existing);return;}
   const items=[];
   for(const g of gs)for(const l of g.liens){
     if(!Object.hasOwn(presets,l.nom))continue;
     const [domaine,hebergement,origine]=presets[l.nom];
     items.push({...copy(l),domaine,hebergement,origine,source:"",acces:"À vérifier"});
   }
-  gs.push({cataloguePrive:true,groupe:"Mes applications",emoji:"🗂️",couleur:"blue",liens:items});
+  const group={cataloguePrive:true,groupe:"Mes applications",emoji:"🗂️",couleur:"blue",liens:items};enrichCatalogue(group);gs.push(group);
 }
 function selection(label,value,choices,onEdit){
   const s=el("select");
@@ -438,6 +502,20 @@ function selection(label,value,choices,onEdit){
   if(value&&!choices.includes(value))s.append(el("option",{value,textContent:value}));
   s.value=value||choices[0];s.addEventListener("change",()=>onEdit(s.value));
   return el("label",{},[label,s]);
+}
+function memo(label,value,onEdit){
+  const area=el("textarea",{value:value||"",rows:3,maxLength:2000});
+  area.addEventListener("input",()=>onEdit(area.value));
+  return el("label",{},[label,area]);
+}
+function maintenanceEditor(l){
+  return el("details",{className:"maintenance-edit"},[
+    el("summary",{textContent:"Maintenance · comment mettre à jour ?"}),
+    memo("Ajouter ou modifier du contenu",l.majContenu,v=>l.majContenu=v),
+    memo("Faire évoluer les fonctionnalités",l.majFonctions,v=>l.majFonctions=v),
+    memo("Publier la nouvelle version",l.majPublication,v=>l.majPublication=v),
+    input("Lien du fichier source ou dépôt",l.fichierSource||"",v=>l.fichierSource=v)
+  ]);
 }
 function drawCatalogueEditor(){
   ensureCatalogue(draft);
@@ -450,19 +528,34 @@ function drawCatalogueEditor(){
         selection("Hébergement",l.hebergement||"À préciser",["À préciser","ChatGPT","Claude","GitHub Pages","GitHub + Supabase","Site web","Autre"],v=>l.hebergement=v),
         selection("Créé avec",l.origine||"À préciser",["À préciser","ChatGPT","Claude","ChatGPT et Claude","Autre"],v=>l.origine=v),
         selection("Accès à vérifier",l.acces||"À vérifier",["À vérifier","Public","Privé avec contrôle d’accès"],v=>l.acces=v)]),
-      el("div",{className:"edit-row"},[input("Lien source ou conversation (facultatif)",l.source||"",v=>l.source=v),controls(items,i,l.nom)])
+      el("div",{className:"edit-row"},[input("Lien source ou conversation (facultatif)",l.source||"",v=>l.source=v),controls(items,i,l.nom)]), maintenanceEditor(l)
     ]);list.append(row);
   });
   const add=btn("＋ Ajouter une application",()=>addApplicationDraft());list.append(add);
 }
 function addApplicationDraft(){
-  ensureCatalogue(draft);catalogGroup(draft).liens.push({nom:"",desc:"",url:"",domaine:"",hebergement:"À préciser",origine:"À préciser",source:"",acces:"À vérifier"});
+  ensureCatalogue(draft);catalogGroup(draft).liens.push({nom:"",desc:"",url:"",domaine:"",hebergement:"À préciser",origine:"À préciser",source:"",acces:"À vérifier",majContenu:"",majFonctions:"",majPublication:"",fichierSource:""});
   draw();list.children[list.children.length-2]?.querySelector("input")?.focus();
 }
 function filterOptions(id,items,field,label){
   const s=$(id),current=s.value,values=[...new Set(items.map(l=>l[field]||"À préciser"))].sort((a,b)=>a.localeCompare(b,"fr"));
   s.replaceChildren(el("option",{value:"",textContent:label}),...values.map(v=>el("option",{value:v,textContent:v})));
   if(values.includes(current))s.value=current;
+}
+function maintenanceCard(l){
+  const detail=el("details",{className:"maintenance-panel"},[el("summary",{textContent:"Maintenance · comment mettre à jour ?"})]);
+  for(const [label,key] of [["Modifier le contenu","majContenu"],["Faire évoluer","majFonctions"],["Publier","majPublication"]]){
+    detail.append(el("h4",{textContent:label}),el("p",{textContent:l[key]||"À renseigner"}));
+  }
+  if(l.fichierSource&&safeUrl(l.fichierSource))detail.append(el("div",{className:"app-actions"},[el("a",{href:l.fichierSource,textContent:"Fichier source / dépôt ↗",target:"_blank",rel:"noopener noreferrer"})]));
+  return detail;
+}
+function editApplication(l){
+  if(!user||!loaded)return;
+  const i=catalogGroup(LIENS).liens.indexOf(l);
+  if(i<0)return;
+  dlg.showModal();startDraft();
+  const row=list.children[i];row?.scrollIntoView({block:"start"});const detail=row?.querySelector("details");if(detail)detail.open=true;
 }
 function renderCatalogue(){
   const grid=$("catalogue-grid");grid.replaceChildren();
@@ -478,7 +571,8 @@ function renderCatalogue(){
     const dl=el("dl",{},["Domaine",l.domaine||"À préciser","Hébergement",l.hebergement||"À préciser","Créé avec",l.origine||"À préciser","Accès",l.acces||"À vérifier"].map((x,i)=>el(i%2?"dd":"dt",{textContent:x})));
     const actions=el("div",{className:"app-actions"},[el("a",{href:l.url,textContent:"Ouvrir ↗",target:"_blank",rel:"noopener noreferrer"})]);
     if(l.source&&safeUrl(l.source))actions.append(el("a",{href:l.source,textContent:"Source / conversation ↗",target:"_blank",rel:"noopener noreferrer"}));
-    grid.append(el("article",{className:"app-card"},[el("h3",{textContent:l.nom}),el("p",{textContent:l.desc||""}),dl,actions]));
+    actions.append(btn("Modifier",()=>editApplication(l),"Modifier "+l.nom,"edit-btn"));
+    grid.append(el("article",{className:"app-card"},[el("h3",{textContent:l.nom}),el("p",{textContent:l.desc||""}),dl,actions,maintenanceCard(l)]));
   }
 }
 function switchView(next){
@@ -508,6 +602,7 @@ initialize();
 </script>
 </body>
 </html>
+
 
 
 
