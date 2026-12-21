@@ -309,7 +309,8 @@ function validate(gs) {
   for(const g of gs){
     if(!g || typeof g.groupe!=="string" || !g.groupe.trim() || typeof g.emoji!=="string" || !Object.hasOwn(colors,g.couleur) || !Array.isArray(g.liens) || g.liens.length>200) throw Error("Une catégorie est incomplète.");
     for(const l of g.liens){
-      if(g.cataloguePrive===true && ["domaine","hebergement","origine","acces","source","majContenu","majFonctions","majPublication","fichierSource"].some(k=>l?.[k]!==undefined&&typeof l[k]!=="string"))throw Error("Informations de catalogue invalides.");
+      if(g.cataloguePrive===true && ["domaine","hebergement","origine","acces","source","majContenu","majFonctions","majPublication","fichierSource","gestionUrl"].some(k=>l?.[k]!==undefined&&typeof l[k]!=="string"))throw Error("Informations de catalogue invalides.");
+      if(l?.gestionUrl && !safeUrl(l.gestionUrl))throw Error("Vérifie le lien de gestion.");
       if(l?.fichierSource && !safeUrl(l.fichierSource))throw Error("Vérifie le lien du fichier source.");
       if(l?.source && !safeUrl(l.source))throw Error("Vérifie le lien source ou la conversation.");
       if(!l || typeof l.nom!=="string" || !l.nom.trim() || typeof l.desc!=="string" || !safeUrl(l.url) || (l.icone!==undefined && typeof l.icone!=="string")) throw Error("Vérifie le nom et l’adresse de chaque raccourci (https://…).");
@@ -326,7 +327,7 @@ function btn(label,action,title=label,css=""){
   b.setAttribute("aria-label",title); b.addEventListener("click",action); return b;
 }
 function input(label,value,onEdit,small=false){
-  const i=el("input",{value:value??"",maxLength:label==="Adresse URL"||label.includes("conversation")||label.includes("fichier source")?2048:200});
+  const i=el("input",{value:value??"",maxLength:label==="Adresse URL"||label.includes("conversation")||label.includes("fichier source")||label.includes("gestion")?2048:200});
   i.addEventListener("input",()=>onEdit(i.value)); return el("label",{className:small?"small":""},[label,i]);
 }
 function swap(items,i,d){ const j=i+d; if(j<0||j>=items.length)return; [items[i],items[j]]=[items[j],items[i]]; draw(); }
@@ -443,11 +444,52 @@ function githubMaintenance(file,content){
   };
 }
 const maintenanceDefaults={
+  "Un Ananas en cuisine":{
+    majContenu:"Blog de recettes distinct de « Recettes à tester ». Retrouver la dernière version complète des fichiers du blog. Pour une nouvelle recette, préparer le titre, les ingrédients, les étapes, les photos et la catégorie, puis demander à ChatGPT ou Claude d’intégrer la recette dans ces fichiers. Conserver tous les fichiers, images et recettes existantes. L’emplacement local des sources et l’IA de création restent à identifier.",
+    majFonctions:"Remettre à ChatGPT ou Claude le dossier source complet du blog et demander la modification, en conservant les recettes existantes, le design, les images et le domaine. Ne pas modifier le site Wix historique. Récupérer le dossier complet ou le ZIP prêt à déposer sur Netlify.",
+    majPublication:"Déploiement manuel confirmé : les versions Netlify indiquent « Dropped files ». Dans Netlify, ouvrir le projet Un Ananas en cuisine → Versions / Live app → Drop files to deploy. Déposer le dossier de publication complet, le ZIP ou le fichier HTML selon la structure existante du site. Attendre la publication puis vérifier unananasencuisine.fr. Aucun Commit ni Push GitHub n’est nécessaire.",
+    fichierSource:"",
+    gestionUrl:"https://app.netlify.com/",
+    hebergement:"Netlify",
+    origine:"Non documentée",
+    acces:"Blog public"
+  },
+  "Outil de répétition":{
+    majContenu:"Pour ajouter des répliques, des indications de jeu ou des notes pour Butcher et Giri, ouvrir la version Arturo Ui dans Claude et utiliser ses fonctions de saisie si elles existent. Sinon, retrouver l’artefact source dans Claude et demander l’ajout au texte actuel.",
+    majFonctions:"Demander à Claude de modifier l’artefact Arturo Ui existant (mode répétition, scènes, filtres, mémorisation), en conservant les répliques et les notes. Ne pas créer un doublon sans raison.",
+    majPublication:"Ouvrir la version mise à jour dans Claude ; vérifier que le lien d’accès et le partage correspondent à l’usage personnel. Si le lien change, remplacer celui du catalogue.",
+    gestionUrl:"https://claude.ai/"
+  },
+  "Intentions de jeu":{
+    majContenu:"Donner à Claude les changements d’intention, d’émotion ou de mise en scène, avec la scène et le personnage concernés, et demander de les intégrer aux fiches existantes.",
+    majFonctions:"Retrouver l’artefact « Intentions de jeu » dans Claude et demander une nouvelle organisation des fiches ou des fonctionnalités, sans écraser les intentions déjà rédigées.",
+    majPublication:"Vérifier la nouvelle version de l’artefact dans Claude et conserver ou mettre à jour son lien dans le catalogue. Contrôler ses options de partage.",
+    gestionUrl:"https://claude.ai/"
+  },
+  "Mes sites et outils":{
+    majContenu:"Demander à Claude de mettre à jour l’inventaire existant avec le nom de l’outil, son lien, son hébergement et son mode de maintenance. Le présent catalogue peut servir de référence pour éviter les doublons.",
+    majFonctions:"Retrouver l’artefact d’inventaire dans Claude et lui demander de modifier le classement ou la présentation.",
+    majPublication:"Vérifier l’artefact actualisé dans Claude ; si le lien change, le remplacer dans le catalogue Marina.",
+    gestionUrl:"https://claude.ai/"
+  },
+  "Plan des combles":{
+    majContenu:"Retrouver le plan des combles dans Claude et fournir les mesures, corrections et photos ou contraintes nouvelles. Demander l’ajout à la version existante.",
+    majFonctions:"Demander à Claude de faire évoluer le plan ou le scénario d’aménagement, en conservant les dimensions validées et en signalant les hypothèses.",
+    majPublication:"Vérifier visuellement les dimensions et la nouvelle version dans Claude. Mettre à jour le lien de l’artefact si nécessaire et vérifier son partage.",
+    gestionUrl:"https://claude.ai/"
+  },
+  "Bibliothèque Marina":{
+    majContenu:"Ouvrir la Bibliothèque Marina V4 Hybride et utiliser ses fonctions d’ajout de livres si elles sont disponibles. Sinon, demander à Claude de modifier la version existante en préservant les livres et leur état de lecture. Un dépôt GitHub bibliotheque-marina existe ; vérifier qu’il correspond bien à cette version avant de le modifier.",
+    majFonctions:"Reprendre le projet V4 Hybride dans Claude ou son dépôt GitHub identifié. Demander la modification souhaitée en conservant la base de livres et les données de lecture.",
+    majPublication:"Si la version utilisée est l’artefact Claude, vérifier la nouvelle version et le partage dans Claude. Si elle est hébergée depuis GitHub, récupérer la dernière version du dépôt bibliotheque-marina, Commit et Push. Confirmer le lien de la version utilisée avant publication.",
+    fichierSource:"https://github.com/marinahodebert/bibliotheque-marina",
+    gestionUrl:"https://claude.ai/"
+  },
   "Cockpit perso":{
     majContenu:"Dans ChatGPT, demande de synchroniser l’agenda, de mettre à jour le suivi EDHEC ou d’agir sur les données du cockpit via les fonctions disponibles. Pour les autres données, vérifier les possibilités de modification dans le cockpit.",
     majFonctions:"Ouvrir le projet Le cockpit de Marina dans ChatGPT et demander la modification (nouveau module, présentation, fonctionnalités). Préciser qu’il faut conserver ses données et ses accès privés.",
     majPublication:"Utiliser le flux de mise à jour du site ChatGPT existant, sans créer un autre site ni le rendre public. Vérifier la version disponible après la modification.",
-    fichierSource:""
+    fichierSource:"",gestionUrl:"https://chatgpt.com/",acces:"Privé avec contrôle d’accès"
   },
   "Recettes à tester":githubMaintenance("recettes.html","La liste de recettes est inscrite dans le fichier recettes.html. Pour ajouter une recette, donner à ChatGPT ou Claude son nom, son lien, sa catégorie et la source, puis demander le fichier mis à jour. La case recette testée est enregistrée localement dans le navigateur, pas dans Supabase."),
   "Carnet de raccourcis":{
@@ -471,9 +513,35 @@ const claudeMaintenance={
   fichierSource:""
 };
 function applyMaintenance(l){
-  const known=Object.hasOwn(maintenanceDefaults,l.nom)?maintenanceDefaults[l.nom]:(l.hebergement==="Claude"?claudeMaintenance:{});
-  for(const key of ["majContenu","majFonctions","majPublication","fichierSource"]){
-    if(l[key]===undefined)l[key]=known[key]||"";
+  if(l.nom==="Un Ananas en cuisine"){
+    const previousBlogDefaults={
+      majContenu:'Blog de recettes distinct de « Recettes à tester ». Ouvrir Netlify, choisir le site associé au domaine unananasencuisine.fr et retrouver le dossier ou dépôt source. Pour une nouvelle recette, préparer le titre, les ingrédients, les étapes, les photos et la catégorie, puis modifier les fichiers du blog avec l’IA.',
+      majFonctions:'Reprendre la dernière version des sources du blog, dans son dossier local ou son dépôt lié à Netlify. Demander à ChatGPT ou Claude d’ajouter la fonctionnalité en conservant les recettes existantes. Ne pas modifier le site Wix historique.',
+      majPublication:'Dans Netlify, vérifier la rubrique Deploys : si un dépôt Git est relié, faire Commit et Push dans ce dépôt ; si le site est déployé manuellement, déposer le dossier de publication complet dans Netlify. Le mode exact de ce blog et l’emplacement de ses sources restent à confirmer. Vérifier ensuite unananasencuisine.fr.'
+    };
+    for(const key of Object.keys(previousBlogDefaults)){
+      if(l[key]===previousBlogDefaults[key])l[key]=maintenanceDefaults[l.nom][key];
+    }
+  }
+  const known=Object.hasOwn(maintenanceDefaults,l.nom)?maintenanceDefaults[l.nom]:(l.hebergement==="Claude"?claudeMaintenance:{
+    majContenu:"Commencer par ouvrir l’application. Si elle dispose d’un écran d’administration, utiliser celui-ci ; sinon retrouver son projet ou son fichier source. Aucun mode d’ajout n’a encore été confirmé pour cet outil.",
+    majFonctions:"Retrouver le projet source sur sa plateforme d’origine, puis demander la modification à l’IA qui l’a créé. Conserver les données existantes.",
+    majPublication:"Vérifier le mécanisme de publication de cet outil avant toute modification. Mettre à jour son lien dans le catalogue si l’adresse change."
+  });
+  const explicitlyImproved=new Set(["Un Ananas en cuisine","Outil de répétition","Intentions de jeu","Mes sites et outils","Plan des combles","Bibliothèque Marina"]);
+  for(const key of ["majContenu","majFonctions","majPublication","fichierSource","gestionUrl"]){
+    const generic=claudeMaintenance[key];
+    if(typeof l[key]!=="string"||!l[key].trim()||(explicitlyImproved.has(l.nom)&&generic&&l[key]===generic))l[key]=known[key]||"";
+  }
+  for(const key of ["hebergement","origine","acces"]){
+    if(known[key]&&(!l[key]||["À préciser","À vérifier","Site web"].includes(l[key])))l[key]=known[key];
+  }
+  if(!l.origine||l.origine==="À préciser")l.origine="Non documentée";
+  if(!l.acces||l.acces==="À vérifier"){
+    if(l.hebergement==="Claude")l.acces="Partage Claude à contrôler";
+    else if(l.hebergement==="GitHub Pages")l.acces="Code GitHub public";
+    else if(l.hebergement==="GitHub + Supabase")l.acces="Catalogue privé, raccourcis initiaux publics";
+    else l.acces="Contrôle d’accès à confirmer";
   }
 }
 function enrichCatalogue(group){
@@ -514,7 +582,8 @@ function maintenanceEditor(l){
     memo("Ajouter ou modifier du contenu",l.majContenu,v=>l.majContenu=v),
     memo("Faire évoluer les fonctionnalités",l.majFonctions,v=>l.majFonctions=v),
     memo("Publier la nouvelle version",l.majPublication,v=>l.majPublication=v),
-    input("Lien du fichier source ou dépôt",l.fichierSource||"",v=>l.fichierSource=v)
+    input("Lien du fichier source ou dépôt",l.fichierSource||"",v=>l.fichierSource=v),
+    input("Lien de gestion ou plateforme d’édition",l.gestionUrl||"",v=>l.gestionUrl=v)
   ]);
 }
 function drawCatalogueEditor(){
@@ -545,9 +614,12 @@ function filterOptions(id,items,field,label){
 function maintenanceCard(l){
   const detail=el("details",{className:"maintenance-panel"},[el("summary",{textContent:"Maintenance · comment mettre à jour ?"})]);
   for(const [label,key] of [["Modifier le contenu","majContenu"],["Faire évoluer","majFonctions"],["Publier","majPublication"]]){
-    detail.append(el("h4",{textContent:label}),el("p",{textContent:l[key]||"À renseigner"}));
+    detail.append(el("h4",{textContent:label}),el("p",{textContent:l[key]||"Procédure à confirmer dans le projet d’origine."}));
   }
-  if(l.fichierSource&&safeUrl(l.fichierSource))detail.append(el("div",{className:"app-actions"},[el("a",{href:l.fichierSource,textContent:"Fichier source / dépôt ↗",target:"_blank",rel:"noopener noreferrer"})]));
+  const links=el("div",{className:"app-actions"});
+  if(l.fichierSource&&safeUrl(l.fichierSource))links.append(el("a",{href:l.fichierSource,textContent:"Fichier source / dépôt ↗",target:"_blank",rel:"noopener noreferrer"}));
+  if(l.gestionUrl&&safeUrl(l.gestionUrl))links.append(el("a",{href:l.gestionUrl,textContent:"Ouvrir la gestion ↗",target:"_blank",rel:"noopener noreferrer"}));
+  if(links.children.length)detail.append(links);
   return detail;
 }
 function editApplication(l){
@@ -602,6 +674,7 @@ initialize();
 </script>
 </body>
 </html>
+
 
 
 
