@@ -71,6 +71,32 @@ footer{margin-top:46px;text-align:center;font:600 1.25rem var(--f-hand);color:va
 footer a{color:var(--blue)}
 @media (max-width:520px){main{gap:30px}.fiche{transform:none!important}}
 @media (prefers-reduced-motion:reduce){.logo{animation:none}a.lien,.arrow{transition:none}}
+.edition-bar{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin:12px 0 -12px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
+.edit-btn,dialog button{font:600 .91rem var(--f-ui);color:var(--ink);background:var(--card);border:1.5px solid var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}
+.edit-btn:hover,dialog button:hover{border-color:var(--blue);color:var(--blue)}
+dialog button:disabled{opacity:.5;cursor:default}
+dialog#edition{color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:12px;padding:0;width:min(760px,calc(100% - 24px));max-height:88dvh;box-shadow:6px 6px var(--blue);overflow:auto}
+dialog::backdrop{background:#11173ab3}
+.edit-head,.edit-foot{padding:16px 20px;display:flex;gap:10px;justify-content:space-between;align-items:center;background:var(--paper);position:sticky;z-index:2}
+.edit-head{top:0;border-bottom:1px solid var(--rule)}
+.edit-foot{bottom:0;border-top:1px solid var(--rule);flex-wrap:wrap}
+.edit-head h2{font:700 2.2rem/1 var(--f-hand);margin:0}
+.edit-body{padding:18px 20px}
+.edit-group{border:2px solid var(--rule);border-radius:8px;background:var(--card);padding:12px;margin-bottom:12px}
+.edit-row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}
+.edit-row label{flex:1 1 140px;min-width:0}
+.edit-row .small{flex:0 1 95px}
+.edit-link{border-top:1px dashed var(--rule);padding:12px 0 0;margin-top:8px}
+dialog label{font-size:.82rem;font-weight:600;display:block}
+dialog input,dialog select{width:100%;margin-top:4px;padding:8px;background:var(--paper);color:var(--ink);border:1px solid var(--muted);border-radius:6px;font:inherit}
+dialog input:focus,dialog select:focus{outline:2px solid var(--blue);outline-offset:1px}
+dialog .primary{background:var(--blue);color:var(--paper);border-color:var(--blue)}
+dialog .danger{color:var(--coral)}
+dialog .actions{display:flex;gap:5px;flex-wrap:wrap}
+dialog [hidden]{display:none!important}
+#edit-message{min-height:1.4em;font-size:.88rem;color:var(--muted);white-space:pre-wrap}
+#auth-form{max-width:380px;display:grid;gap:12px}
+
 </style>
 </head>
 <body>
@@ -92,15 +118,35 @@ footer a{color:var(--blue)}
     </div>
   </header>
 
+  <div class="edition-bar"><span id="sync-status" role="status"></span><button class="edit-btn" id="open-edition">⚙️ Personnaliser</button></div>
   <main id="groups"></main>
   <footer>Mon petit carnet de liens · <a href="https://unananasencuisine.fr">un ananas en cuisine</a> 🍍</footer>
 </div>
+
+<dialog id="edition" aria-labelledby="edit-title">
+  <div class="edit-head"><h2 id="edit-title">Mon carnet · édition</h2><button id="close-edition" aria-label="Fermer">✕</button></div>
+  <div class="edit-body">
+    <p id="edit-message" role="status">Connexion à Supabase…</p>
+    <form id="auth-form" hidden>
+      <label>E-mail<input type="email" name="email" required autocomplete="username"></label>
+      <label>Mot de passe<input type="password" name="password" required autocomplete="current-password"></label>
+      <button class="primary" type="submit">Me connecter</button>
+    </form>
+    <div id="editor-fields" hidden>
+      <div id="edit-groups"></div>
+      <button id="add-group" type="button">＋ Ajouter une catégorie</button>
+    </div>
+  </div>
+  <div class="edit-foot"><button id="sign-out" hidden>Déconnexion</button>
+    <div class="actions"><button id="cancel-edit">Fermer</button><button id="save-edit" class="primary" hidden>Enregistrer et synchroniser</button></div>
+  </div>
+</dialog>
 
 <script>
 /* ====== TES RACCOURCIS ======
    Un groupe = { groupe, emoji, couleur, liens: [ { nom, desc, url } ] }.
    Couleurs possibles : blue, yellow, green, coral, lilac. */
-const LIENS = [
+const LIENS_INITIAUX = [
   { groupe: "EDHEC", emoji: "🎓", couleur: "blue", liens: [
     { nom: "Campus EDHEC Online", desc: "Mon campus en ligne", url: "https://campus.online.edhec.edu/fr" },
     { nom: "Slack", desc: "Mes espaces de discussion", url: "https://app.slack.com/" },
@@ -162,6 +208,7 @@ const LIENS = [
   ]},
 ];
 /* ====== fin de la liste ====== */
+let LIENS = structuredClone(LIENS_INITIAUX);
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 const host = u => { try { return new URL(u).hostname; } catch (e) { return ""; } };
@@ -169,9 +216,9 @@ const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 function lien(l) {
   const h = host(l.url), letter = esc((l.nom || "?").trim()[0].toUpperCase());
-  const ext = /^https?:/.test(l.url);
+  const ext = /^https?:/i.test(l.url);
   return `<a class="lien" href="${esc(l.url)}"${ext ? ' target="_blank" rel="noopener"' : ""}>
-    <span class="ico">${ext ? `<img src="https://icons.duckduckgo.com/ip3/${esc(h)}.ico" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode('${letter}'))">` : (l.url.includes("recettes") ? "🍰" : "🎶")}</span>
+    <span class="ico">${l.icone ? esc(l.icone) : ext ? `<img src="https://icons.duckduckgo.com/ip3/${esc(h)}.ico" alt="" loading="lazy" data-letter="${letter}">` : (l.url.includes("recettes") ? "🍰" : "🎶")}</span>
     <span class="txt"><span class="name">${esc(l.nom)}</span><span class="desc">${esc(l.desc || h)}</span></span>
     <span class="arrow" aria-hidden="true">→</span></a>`;
 }
@@ -179,17 +226,18 @@ function render(q) {
   const n = norm(q || "");
   const html = LIENS.map(g => {
     const ls = g.liens.filter(l => !n || norm(l.nom + " " + (l.desc || "") + " " + g.groupe).includes(n));
-    return ls.length ? `<section class="fiche" style="--c:var(--${esc(g.couleur || "blue")})"><h2><span class="em" aria-hidden="true">${g.emoji || ""}</span>${esc(g.groupe)}</h2><div class="liens">${ls.map(lien).join("")}</div></section>` : "";
+    return ls.length ? `<section class="fiche" style="--c:var(--${esc(g.couleur || "blue")})"><h2><span class="em" aria-hidden="true">${esc(g.emoji || "")}</span>${esc(g.groupe)}</h2><div class="liens">${ls.map(lien).join("")}</div></section>` : "";
   }).join("");
   document.getElementById("groups").innerHTML = html || `<p class="empty">Rien trouvé pour « ${esc(q)} »… 🍍</p>`;
 }
+document.getElementById("groups").addEventListener("error", e => { if(e.target.matches("img[data-letter]")) e.target.replaceWith(document.createTextNode(e.target.dataset.letter)); }, true);
 const qi = document.getElementById("q");
 qi.addEventListener("input", () => render(qi.value));
 qi.addEventListener("keydown", e => {
   if (e.key === "Enter") { const a = document.querySelector("a.lien"); if (a) window.open(a.href, "_blank", "noopener"); }
   if (e.key === "Escape") { qi.value = ""; render(""); qi.blur(); }
 });
-document.addEventListener("keydown", e => { if (e.key === "/" && document.activeElement !== qi) { e.preventDefault(); qi.focus(); } });
+document.addEventListener("keydown", e => { if (e.key === "/" && !document.getElementById("edition").open && !document.activeElement.matches("input,textarea,select") && document.activeElement !== qi) { e.preventDefault(); qi.focus(); } });
 if (matchMedia("(hover:none)").matches) document.getElementById("tip").hidden = true;
 
 const now = new Date(), h = now.getHours();
@@ -197,6 +245,136 @@ document.getElementById("hello").innerHTML = (h < 5 || h >= 18 ? "Bonsoir" : "Bo
 document.getElementById("date").textContent = now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 render("");
 </script>
+<script type="module">
+// The following key is deliberately public. All private data is protected by RLS.
+const SUPABASE_URL = "https://vtivvyydxmwofoqpsyce.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_gAY0RUGly7QtNQfZ_P4J_Q_XNle6Jrj";
+const $ = id => document.getElementById(id);
+const dlg = $("edition");
+const fields = $("editor-fields"), list = $("edit-groups"), message = $("edit-message");
+const colors = {blue:"Bleu",yellow:"Jaune",green:"Vert",coral:"Corail",lilac:"Lilas"};
+let client, user, revision = null, draft, baseline, busy = false, loaded = false;
+const copy = obj => structuredClone(obj);
+const status = s => $("sync-status").textContent = s;
+const msg = s => message.textContent = s;
+function safeUrl(s) {
+  if(typeof s !== "string" || !s.trim() || /[\u0000-\u0020]/.test(s.trim())) return false;
+  try {
+    const u = new URL(s.trim(),location.href);
+    return ["https:","http:"].includes(u.protocol) && !u.username && !u.password && !s.trim().startsWith("//") && !s.includes("\\");
+  } catch {return false;}
+}
+function validate(gs) {
+  if(!Array.isArray(gs) || gs.length>100) throw Error("Liste de catégories invalide.");
+  for(const g of gs){
+    if(!g || typeof g.groupe!=="string" || !g.groupe.trim() || typeof g.emoji!=="string" || !Object.hasOwn(colors,g.couleur) || !Array.isArray(g.liens) || g.liens.length>200) throw Error("Une catégorie est incomplète.");
+    for(const l of g.liens){
+      if(!l || typeof l.nom!=="string" || !l.nom.trim() || typeof l.desc!=="string" || !safeUrl(l.url) || (l.icone!==undefined && typeof l.icone!=="string")) throw Error("Vérifie le nom et l’adresse de chaque raccourci (https://…).");
+    }
+  }
+  return gs;
+}
+function el(tag,props={},children=[]){
+  const node=document.createElement(tag);
+  Object.assign(node,props); for(const ch of children) node.append(ch); return node;
+}
+function btn(label,action,title=label,css=""){
+  const b=el("button",{type:"button",textContent:label,title,className:css});
+  b.setAttribute("aria-label",title); b.addEventListener("click",action); return b;
+}
+function input(label,value,onEdit,small=false){
+  const i=el("input",{value:value??"",maxLength:label==="Adresse URL"?2048:200});
+  i.addEventListener("input",()=>onEdit(i.value)); return el("label",{className:small?"small":""},[label,i]);
+}
+function swap(items,i,d){ const j=i+d; if(j<0||j>=items.length)return; [items[i],items[j]]=[items[j],items[i]]; draw(); }
+function controls(items,i,label){
+  const up=btn("↑",()=>swap(items,i,-1),"Monter "+label),down=btn("↓",()=>swap(items,i,1),"Descendre "+label);
+  up.disabled=i===0;down.disabled=i===items.length-1;
+  return el("div",{className:"actions"},[up,down,btn("Supprimer",()=>{if(confirm("Supprimer "+label+" ?")){items.splice(i,1);draw();}},"Supprimer "+label,"danger")]);
+}
+function draw(){
+  list.replaceChildren();
+  draft.forEach((g,gi)=>{
+    const card=el("section",{className:"edit-group"});
+    const select=el("select"); for(const [key,label] of Object.entries(colors))select.append(el("option",{value:key,textContent:label}));
+    select.value=g.couleur;select.addEventListener("change",()=>g.couleur=select.value);
+    const groupRow=el("div",{className:"edit-row"},[
+      input("Catégorie",g.groupe,v=>g.groupe=v),
+      input("Emoji",g.emoji,v=>g.emoji=v,true),
+      el("label",{className:"small"},["Couleur",select]),controls(draft,gi,g.groupe)]);
+    card.append(groupRow);
+    g.liens.forEach((l,i)=>{
+      const row=el("div",{className:"edit-link"},[
+        el("div",{className:"edit-row"},[input("Nom",l.nom,v=>l.nom=v),input("Description",l.desc,v=>l.desc=v),input("Icône (facultatif)",l.icone||"",v=>l.icone=v,true)]),
+        el("div",{className:"edit-row"},[input("Adresse URL",l.url,v=>l.url=v),controls(g.liens,i,l.nom)])]);
+      card.append(row);
+    });
+    card.append(btn("＋ Ajouter un lien",()=>{g.liens.push({nom:"",desc:"",url:"",icone:""});draw();list.children[gi].querySelector(".edit-link:last-of-type input")?.focus();}));
+    list.append(card);
+  });
+}
+function toggle(){
+  $("auth-form").hidden=!client||!!user;
+  fields.hidden=!user||!loaded;
+  $("save-edit").hidden=fields.hidden;
+  $("sign-out").hidden=!user;
+}
+function startDraft(){
+  draft=copy(LIENS); baseline=JSON.stringify(draft);draw();toggle();
+}
+function changed(){return !!draft&&JSON.stringify(draft)!==baseline;}
+async function loadCloud(){
+  loaded=false; toggle();status("Synchronisation…");
+  const {data,error}=await client.from("marina_raccourcis").select("groupes,revision").eq("user_id",user.id).maybeSingle();
+  if(error) throw error;
+  LIENS=data?copy(validate(data.groupes)):copy(LIENS_INITIAUX);
+  revision=data?.revision??null;loaded=true;render(qi.value);status(data?"☁ Synchronisé":"☁ Prêt à synchroniser");
+  if(dlg.open)startDraft();toggle();msg("");
+}
+async function initialize(){
+  try{
+    const {createClient}=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+    client=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+    const {data,error}=await client.auth.getSession();if(error)throw error;
+    user=data.session?.user||null;toggle();
+    if(user)await loadCloud();
+    else msg("Connecte-toi pour retrouver et modifier tes raccourcis sur tous tes appareils.");
+  }catch(e){status("Synchronisation indisponible");msg("Connexion impossible : "+e.message);}
+}
+$("open-edition").onclick=()=>{dlg.showModal();if(user&&loaded)startDraft();toggle();if(user&&!loaded&&client)loadCloud().catch(e=>msg(e.message));};
+function close(){if(busy)return;if(!changed()||confirm("Fermer sans enregistrer les modifications ?")){draft=null;dlg.close();}}
+$("close-edition").onclick=close;$("cancel-edit").onclick=close;
+dlg.addEventListener("cancel",e=>{e.preventDefault();close();});
+$("add-group").onclick=()=>{draft.push({groupe:"Nouvelle catégorie",emoji:"📁",couleur:"blue",liens:[]});draw();list.lastElementChild.scrollIntoView({block:"nearest"});list.lastElementChild.querySelector("input").focus();};
+$("auth-form").addEventListener("submit",async e=>{
+  e.preventDefault();if(busy||!client)return;busy=true;const form=e.currentTarget, submit=form.querySelector("button");submit.disabled=true;
+  try{const {data,error}=await client.auth.signInWithPassword({email:form.elements.email.value,password:form.elements.password.value});form.elements.password.value="";if(error)throw error;user=data.user;msg("");await loadCloud();}
+  catch(err){msg("Connexion impossible : "+err.message);}
+  finally{busy=false;submit.disabled=false;toggle();}
+});
+$("save-edit").onclick=async()=>{
+  if(!user||!loaded||busy)return;
+  try{validate(draft);}catch(e){msg(e.message);return;}
+  busy=true;$("save-edit").disabled=true;fields.inert=true;
+  try{
+    let result;
+    const record={groupes:copy(draft),revision:(revision??0)+1};
+    if(revision===null)result=await client.from("marina_raccourcis").insert({...record,user_id:user.id}).select("revision").single();
+    else result=await client.from("marina_raccourcis").update(record).eq("user_id",user.id).eq("revision",revision).select("revision").maybeSingle();
+    if(result.error)throw result.error;
+    if(!result.data)throw Error("La liste a changé sur un autre appareil. Tes modifications restent ici. Ferme puis recharge la page pour récupérer la dernière version.");
+    revision=result.data.revision;LIENS=copy(draft);baseline=JSON.stringify(draft);render(qi.value);status("☁ Synchronisé");msg("");draft=null;dlg.close();
+  }catch(e){msg("Enregistrement impossible : "+e.message);}
+  finally{busy=false;fields.inert=false;$("save-edit").disabled=false;}
+};
+$("sign-out").onclick=async()=>{
+  if(busy||changed()&&!confirm("Te déconnecter sans enregistrer les modifications ?"))return;
+  busy=true;try{const {error}=await client.auth.signOut();if(error)throw error;user=null;loaded=false;draft=null;LIENS=copy(LIENS_INITIAUX);render(qi.value);status("");msg("Tu es déconnectée.");toggle();}catch(e){msg(e.message);}finally{busy=false;}
+};
+initialize();
+
+</script>
 </body>
 </html>
+
 
